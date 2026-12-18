@@ -10,8 +10,8 @@ Nombre: **Heftmap** (antes «Heft» y, antes aún, «Workspace Files»; se renom
 Estado: **fases 0 a 6 hechas** (vista «Carpetas», ámbito, comandos y panel con tabla, treemap, uso,
 git y hotspots; instalar y probar
 con [prepareextension.md](prepareextension.md); publicar: [docs/publicar.md](publicar.md)). Fase 0 en [docs/fase-0.md](fase-0.md).
-Después, plan de mejoras en cinco fases (§5.2): fases 0 a 3 hechas (renombrado, refactor, ocho
-ajustes y mejoras del panel); la 4 es este cierre de documentación, euskera y versión 0.1.0.
+Después, plan de mejoras en cinco fases (§5.2): fases 0 a 4 hechas (renombrado, refactor, ajustes,
+mejoras del panel y documentación de la 0.1.0). La 0.2.0 se prepara con análisis incremental (§10).
 Fecha: 17-11-2026.
 Las capturas son de la v1: valen como referencia visual, con las diferencias de la sección 8.
 
@@ -103,6 +103,8 @@ Disposición: barra superior · tabla a la izquierda · treemap a la derecha · 
 
 **Treemap 2D** (`d3-hierarchy`, `treemapSquarify`)
 - Anidado por carpetas, cabecera con nombre y tamaño. Clic en cabecera: zoom; migas para volver.
+- Bordes delimitan las carpetas. El archivo seleccionado lleva un contorno y los demás se atenúan
+  ligeramente, sin anular el resaltado de grupos de la leyenda.
 - El zoom recorta también la tabla y los totales: la tabla enseña lo filtrado **y** dentro de la
   carpeta ampliada. Se sale con el ✕ del chip, con las migas o con Escape (fuera del filtro). Si
   desde el detalle («Lo usan», «Usa») se elige un archivo de fuera de la carpeta, se sale del zoom
@@ -113,11 +115,13 @@ Disposición: barra superior · tabla a la izquierda · treemap a la derecha · 
   - `Extensión` (por defecto).
   - `Uso`: referenciado / mencionado / sin rastro / punto de entrada / no analizado.
   - `Antigüedad`: 5 tramos calculados por **cuantiles del propio repo**, no por fechas fijas.
-    Si dos tramos quedan con la misma etiqueta (todo el repo es de hoy), la leyenda pasa a
-    minutos, horas y días: «ahora – hace 3 h», «hace 3 h – hace 20 h».
+    La leyenda aumenta la precisión de las fechas relativas cuando los límites coinciden al
+    redondear y evita repetir «hace» dentro de un mismo rango. Indica qué límites se incluyen y
+    muestra las fechas exactas en UTC al pasar el cursor por el tramo.
   - `Commits recientes`: color solo para los últimos 8 commits; el resto en gris neutro.
   - `Cambios`: escala de un solo tono, de gris (estable) a intenso (muy tocado), por cuantiles del repo.
-- Leyenda según el modo; clic en un elemento de la leyenda resalta sus archivos en el treemap,
+- Leyenda según el modo, con una indicación de que sus grupos se pueden seleccionar; clic en un
+  elemento resalta sus archivos en el treemap,
   atenúa el resto y deja en la tabla solo ese grupo (chip «Grupo: X ✕»). Otro clic en el mismo
   grupo o el ✕ lo quitan. Si al cambiar de modo de color el grupo ya no existe, se quita solo.
 - Colores con contraste suficiente en tema claro y oscuro (usar variables de tema de VS Code).
@@ -419,8 +423,8 @@ paquetes (npm, pnpm, yarn, bun) ni de Nx o Turborepo, ni de que `node_modules` e
    survival (0 falsos; coincide con Knip) y `vitejs/vite` (3.006 archivos en ~2 s; de 21 «sin rastro»
    a 1 real tras corregir 7 causas de falsos positivos).
 1. ~~Vista lateral «Carpetas» con tamaños y casillas de ámbito.~~ **Hecha**: más comandos, menú
-   contextual del explorador, barra de estado, ajustes y recálculo al cambiar archivos (completo, con
-   espera de 1,5 s; el incremental está planificado en §10). Multi-root: solo la primera carpeta.
+   contextual del explorador, barra de estado, ajustes y recálculo al cambiar archivos (incremental
+   cuando es seguro; véase §10). Multi-root: solo la primera carpeta.
    Los cambios en archivos ignorados por git (`dist/`, `node_modules/`) no relanzan el análisis.
    El análisis corre en un worker, con progreso y cancelación (§4.2).
 2. ~~Panel con la tabla (tamaño, orden, filtro, ámbito).~~ **Hecha**: comando y botón `Abrir panel`,
@@ -469,7 +473,8 @@ paquetes (npm, pnpm, yarn, bun) ni de Nx o Turborepo, ni de que `node_modules` e
    líneas y cambios.
 7. Opcional: integración con Knip para código (verificar su salida JSON). La ciudad 3D con Three.js
    se **descarta** (16-11-2026).
-8. **Análisis incremental**: planificado en §10, sin código. Es lo siguiente, antes que la fase 7.
+8. **Análisis incremental**: implementado en §10; I6 queda sujeto a mediciones específicas del paso
+   worker→panel.
 
 Producto mínimo útil = fases 0 a 4. Para proyectos sin archivos grandes, el valor llega en la fase 6.
 
@@ -499,9 +504,8 @@ cada merge. Fases 0 a 3 en `main` (PR #28 a #49, 298 tests).
 3. **Mejoras del panel** (#44–#49): zoom enlazado con la tabla y salida del zoom desde el detalle,
    «Por qué:», leyenda que filtra, «Copiar tabla», atajos y walkthrough (§2.2, §4.4).
 4. **Cierre**: README en tres idiomas, esta SPEC y el CHANGELOG (#50); revisión del euskera (hecha); captura y
-   GIF de la interfaz final; versión 0.1.0 (no se ha publicado ninguna antes). Hecho; `publish.yml`
-   activo. La publicación espera a que Open VSX apruebe el namespace (estado en
-   [docs/publicar.md](publicar.md)).
+   GIF de la interfaz final y versión 0.1.0. Hecho y publicado en ambas tiendas; estado y pasos
+   siguientes en [docs/publicar.md](publicar.md).
 
 ### 5.1 Para más adelante (no planificado; decidir tras usar los hotspots en un repo real)
 
@@ -515,8 +519,8 @@ cada merge. Fases 0 a 3 en `main` (PR #28 a #49, 298 tests).
 
 ## 6. Pendiente de decidir
 
-- ~~Publisher y dónde se publica~~: Open VSX, publisher `notime-labs` (namespace pendiente de
-  aprobación, incidencia #15802), Trusted Publishing desde `notime-labs/heftmap`. Guía en
+- ~~Publisher y dónde se publica~~: Open VSX y Visual Studio Marketplace, publisher `notime-labs`.
+  Trusted Publishing desde `notime-labs/heftmap` queda pendiente de confirmar. Guía en
   [docs/publicar.md](publicar.md).
 - Límite de archivos y si el análisis va en un worker (decidir con los datos de la fase 0).
 - Si la vista lateral muestra archivos o solo carpetas.
@@ -563,9 +567,11 @@ El diseño interactivo no incluye los hotspots (líneas y cambios); la extensió
 - Añadido después: hotspots (líneas × cambios) como fase 6; Impacto y Cambian juntos apuntados
   para más adelante (5.1).
 
-## 10. Análisis incremental (plan)
+## 10. Análisis incremental
 
-Estado: **planificado, sin código**. Es el siguiente trabajo. Fecha del plan: 16-11-2026.
+Estado: **I1–I5 implementados**. I0 está parcialmente medido en el repositorio de trabajo; falta
+medir por separado la transferencia worker→extensión→panel y validar los umbrales en `vitejs/vite`.
+I6 no se implementa sin evidencia de que esa transferencia sea un cuello de botella.
 
 ### 10.1 Problema
 
@@ -576,7 +582,8 @@ En un repo pequeño no se nota; en un monorepo, guardar un archivo cuesta lo mis
 
 ### 10.2 Objetivo y criterio de aceptación
 
-- Guardar un archivo actualiza el índice recalculando **solo lo que ese archivo puede cambiar**.
+- Guardar un archivo actualiza el índice recalculando **solo lo que ese archivo puede cambiar**,
+  con batching de 300 ms.
 - **Equivalencia**: tras cualquier secuencia de cambios, el índice incremental es idéntico (salvo
   tiempos) al de un análisis completo desde cero. Es el criterio que manda y va en un test:
   ediciones aleatorias sobre el proyecto de prueba, comparando contra `buildIndex`.
@@ -593,7 +600,7 @@ En un repo pequeño no se nota; en un monorepo, guardar un archivo cuesta lo mis
 | Archivo creado | Lo anterior, más: imports sin resolver de otros archivos que ahora sí resuelven, patrones `import.meta.glob` que lo incluyen y, si es un recurso, su búsqueda de menciones |
 | Archivo borrado | Sus referencias de salida; las de entrada (esos orígenes pasan a tener un import sin resolver); si un recurso pierde su última referencia, hay que buscarle menciones |
 | Commit nuevo sobre el mismo historial | Último commit y recuento de cambios de los archivos de esos commits; `●` |
-| Cambio de rama, rebase, amend, reset | Todo el historial (no el uso, salvo los archivos que cambien en disco) |
+| Cambio de rama, rebase, amend, reset | Análisis completo si `HEAD` no avanza linealmente |
 | `tsconfig*`/`jsconfig*`, `package.json`, `.gitignore`, ajustes `heftmap.*`, aparece o desaparece una carpeta pública | Todo: cambian la resolución, los puntos de entrada o la lista de archivos |
 
 ### 10.4 Diseño
@@ -620,9 +627,9 @@ En un repo pequeño no se nota; en un monorepo, guardar un archivo cuesta lo mis
 **Git**:
 - `git status --porcelain` acotado a las rutas del lote.
 - `HEAD` avanza y el anterior es ancestro (`git merge-base --is-ancestor`): `git log
-  viejo..nuevo --name-only` y sumar. En cualquier otro caso, releer el historial entero (solo git).
-- Con `heftmap.git.since` la ventana se desplaza y los recuentos no se pueden restar: se relee el
-  historial en cada cambio de `HEAD` (ya está acotado por `since`).
+  viejo..nuevo --name-only` y sumar. En cualquier otro caso, análisis completo.
+- Con `heftmap.git.since` la ventana se desplaza y los recuentos no se pueden restar: un cambio de
+  Git provoca un análisis completo con el historial acotado por `since`.
 
 **Worker y extensión**:
 - El worker pasa a ser **persistente** (uno por carpeta analizada) y guarda el `IndexState`.
@@ -635,9 +642,9 @@ En un repo pequeño no se nota; en un monorepo, guardar un archivo cuesta lo mis
 - El worker sigue devolviendo el índice entero; mandar solo las diferencias al panel se decide
   midiendo (paso I6).
 
-**Caída al análisis completo**: primer análisis; carpeta sin git; más de 50 rutas en un lote
-(renombrar una carpeta, cambiar de rama, `npm install`); cualquier archivo de la última fila de
-10.3; error durante un lote; **Refrescar**.
+**Caída al análisis completo**: primer análisis; más de 50 rutas en un lote (renombrar una carpeta,
+cambiar de rama, `npm install`); cualquier archivo de la última fila de 10.3; cambios de Git sin
+historial reutilizable; error durante un lote; **Refrescar**.
 
 **Lo que ve el usuario**: la línea de estado del panel dice qué se hizo («Actualizado: 2
 archivos · 10:03:09» o «Análisis completo · …») y el registro lleva una línea por lote con sus
@@ -645,17 +652,20 @@ tiempos.
 
 ### 10.5 Pasos (cada uno, un PR)
 
-- **I0 · Medir.** `--profile` en el CLI: tiempo de extraer, resolver, menciones, `git status`,
-  `git log` y de pasar el índice del worker a la extensión y al panel; memoria con y sin textos.
-  Sobre `vitejs/vite` y el monorepo de trabajo. Fija los umbrales de 10.4 y decide si I6 hace falta.
-- **I1 · Separar sin cambiar nada.** `analyzeUsage` en extraer, resolver y menciones; `IndexState`
-  con `build()`. Los tests actuales siguen pasando tal cual.
-- **I2 · Contenido.** `IndexState.apply()` para archivos existentes que cambian, con el test de
-  equivalencia. Todavía sin conectar a la extensión.
-- **I3 · Crear, borrar y renombrar**, y las caídas al análisis completo.
-- **I4 · Git.** Avance de `HEAD` incremental; lo demás, relectura del historial.
-- **I5 · Conectar.** Worker persistente, lotes de rutas en la extensión, espera de 300 ms, línea de
-  estado y registro. A partir de aquí lo nota el usuario.
+- **I0 · Medir (parcial).** `--profile` mide etapas del análisis y memoria. En el repositorio de
+  trabajo (124 archivos) se observó: listado 337 ms, lectura 15 ms, Git 102 ms, uso 327 ms,
+  menciones 6,7 ms y total 791 ms. No se midió separadamente el traslado del índice ni se repitió
+  sobre `vitejs/vite`; esos datos no bastan para decidir I6.
+- ~~**I1 · Separar sin cambiar nada.**~~ `analyzeUsage` está separado en extracción y resolución;
+  `IndexState` construye el estado reutilizable.
+- ~~**I2 · Contenido.**~~ `IndexState.apply()` actualiza archivos existentes y las pruebas comparan
+  el resultado con una reconstrucción completa.
+- ~~**I3 · Crear, borrar y renombrar.**~~ Se actualiza la pertenencia al conjunto y se reconstruyen
+  los datos dependientes; entradas globales fuerzan reconstrucción.
+- ~~**I4 · Git.**~~ El avance lineal de `HEAD` se aplica por commits nuevos; cambios no lineales y
+  cambios de Git con `heftmap.git.since` provocan un análisis completo.
+- ~~**I5 · Conectar.**~~ Worker persistente, lotes de rutas, espera de 300 ms, estado del panel y
+  registro.
 - **I6 · Solo si I0 lo pide.** Mandar diferencias al panel en vez del índice entero.
 
 ### 10.6 Riesgos y límites aceptados

@@ -15,6 +15,8 @@ La 0.1.0 se publicó **a mano**, arrastrando `heftmap.vsix` a la web de Open VSX
 Marketplace, sin pasar por `publish.yml`. Open VSX dio la propiedad del namespace `notime-labs` (incidencia
 [#15802](https://github.com/EclipseFdn/open-vsx.org/issues/15802)).
 
+La 0.2.0 se prepara en el repositorio; no consta su publicación en ninguna de las dos tiendas.
+
 **Pendiente (nada bloquea):**
 
 - [ ] (David) Registrar el **Trusted Publisher** en Open VSX (sección 3, paso 4), si no está ya.
@@ -29,8 +31,8 @@ Marketplace, sin pasar por `publish.yml`. Open VSX dio la propiedad del namespac
 
 ## 1. Hecho en el repo
 
-- Licencia MIT, `SECURITY.md`, `CHANGELOG.md` con la sección 0.1.0.
-- `package.json`: versión `0.1.0`, `publisher` `notime-labs`, nombre y descripción en tres idiomas
+- Licencia MIT, `SECURITY.md`, `CHANGELOG.md` con las secciones 0.1.0 y 0.2.0.
+- `package.json` y `package-lock.json`: versión `0.2.0`; `publisher` `notime-labs`, nombre y descripción en tres idiomas
   (`package.nls*.json`), icono, `galleryBanner`, `keywords`, `homepage`, `bugs` y `repository`
   apuntando a `notime-labs/heftmap`.
 - README en inglés (el de la tienda), castellano y euskera; euskera revisado.
@@ -107,7 +109,8 @@ token de un solo uso: `npx ovsx publish heftmap.vsix -p <token>`, y borrar el to
 
 ## 5. Versiones siguientes
 
-1. Subir `version` en `package.json` y añadir su sección en `CHANGELOG.md` (PR normal).
+1. Subir `version` en `package.json` y `package-lock.json` y añadir su sección en `CHANGELOG.md`
+   (PR normal).
 2. Release con tag `vX.Y.Z` igual a la versión y aprobar el despliegue (sección 4). La acción
    comprueba que coinciden.
 

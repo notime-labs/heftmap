@@ -221,7 +221,7 @@ export function App() {
           <span className="txt">{I.t('panel.errorLine', { error: status.error })}</span>
         ) : (
           <span className="txt">
-            {I.t('panel.lastUpdate', { time: index.updatedAt ? I.time(index.updatedAt) : '—' })}
+            {status.updateLabel ?? I.t('panel.lastUpdate', { time: index.updatedAt ? I.time(index.updatedAt) : '—' })}
           </span>
         )}
       </div>
@@ -275,6 +275,8 @@ export function App() {
               )}
             </nav>
             <Select I={I} label={I.t('tm.area')} value={saved.area} options={AREA_LABEL} onChange={(area) => set({ area })} />
+          </div>
+          <div className="tm-color">
             <Select
               I={I}
               label={I.t('tm.color')}
@@ -283,6 +285,21 @@ export function App() {
               disabled={index.isGit === false ? ['age', 'recent', 'changes'] : []}
               onChange={(color) => set({ color })}
             />
+            <div className="legend" role="group" aria-label={I.t('tm.legend', { mode: I.t(COLOR_LABEL[saved.color]) })} aria-describedby={coloring.legend.length ? 'legend-hint' : undefined}>
+              {coloring.legend.map((l) => (
+                <button
+                  key={l.key}
+                  className={`leg${highlight === l.key ? ' on' : ''}${highlight != null && highlight !== l.key ? ' off' : ''}`}
+                  title={`${I.t('tm.legendTip', { files: count(l.count), size: I.size(l.size) })}${l.detail ? ` · ${I.t('legend.ageExact', { bounds: l.detail })}` : ''}`}
+                  aria-pressed={highlight === l.key}
+                  onClick={() => setHighlight((h) => (h === l.key ? null : l.key))}
+                >
+                  <i className="swatch" style={{ background: l.color }} />
+                  {l.label}
+                </button>
+              ))}
+            </div>
+            {coloring.legend.length > 0 && <span id="legend-hint" className="legend-hint">{I.t('tm.legendHint')}</span>}
           </div>
           <Treemap
             rows={filtered}
@@ -296,20 +313,6 @@ export function App() {
             onZoom={(folder) => set({ zoom: folder })}
             layoutKey={saved.split}
           />
-          <div className="legend" aria-label={I.t('tm.legend', { mode: I.t(COLOR_LABEL[saved.color]) })}>
-            {coloring.legend.map((l) => (
-              <button
-                key={l.key}
-                className={`leg${highlight === l.key ? ' on' : ''}${highlight != null && highlight !== l.key ? ' off' : ''}`}
-                title={I.t('tm.legendTip', { files: count(l.count), size: I.size(l.size) })}
-                aria-pressed={highlight === l.key}
-                onClick={() => setHighlight((h) => (h === l.key ? null : l.key))}
-              >
-                <i className="swatch" style={{ background: l.color }} />
-                {l.label}
-              </button>
-            ))}
-          </div>
         </section>
         )}
       </div>

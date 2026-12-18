@@ -102,6 +102,12 @@ export function mdLinks(text: string): string[] {
 
 /** Rutas en los campos de entrada y en los scripts de package.json. */
 export function packageJsonRefs(text: string, resolve: Resolver, from: string): string[] {
+  return packageJsonRefSpecs(text)
+    .map((token) => resolve(token, from))
+    .filter((to): to is string => !!to);
+}
+
+export function packageJsonRefSpecs(text: string): string[] {
   let pkg: Record<string, unknown>;
   try {
     pkg = JSON.parse(text);
@@ -112,9 +118,7 @@ export function packageJsonRefs(text: string, resolve: Resolver, from: string): 
   const scripts = pkg.scripts as Record<string, string> | undefined;
   for (const cmd of Object.values(scripts ?? {})) {
     for (const token of String(cmd).split(/[\s=]+/)) {
-      // Relativo al propio package.json: en un monorepo cada paquete tiene sus scripts.
-      const to = resolve(token.replace(/^['"]|['"]$/g, ''), from);
-      if (to) out.push(to);
+      out.push(token.replace(/^['"]|['"]$/g, ''));
     }
   }
   return out;

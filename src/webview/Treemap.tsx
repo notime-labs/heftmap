@@ -59,6 +59,12 @@ export function Treemap(props: {
     () => layoutTreemap(rows, { width: size.width, height: size.height, area: props.area, zoom: props.zoom }),
     [rows, size.width, size.height, props.area, props.zoom],
   );
+  const outlines = useMemo(
+    () => cells.filter((c) => c.kind === 'dir' && c.w >= 2 && c.h >= 2).map((c) => (
+      <rect key={c.path} x={c.x + 0.5} y={c.y + 0.5} width={c.w - 1} height={c.h - 1} />
+    )),
+    [cells],
+  );
   // Los rectángulos solo se vuelven a pintar si cambia el dibujo, no con cada selección
   // (moverse por la tabla con las flechas repintaría miles de nodos). Los manejadores van
   // por referencia para no invalidar el memo.
@@ -105,15 +111,35 @@ export function Treemap(props: {
     [cells, coloring, highlight, area, I],
   );
   const picked = selected ? cells.find((c) => c.kind === 'file' && c.path === selected) : undefined;
+  const pickedRow = picked?.row;
+  const showPicked = picked && pickedRow && (highlight == null || coloring.keyOf(pickedRow) === highlight);
 
   return (
     <div className="treemap" ref={box}>
       {cells.length === 0 ? (
         size.width > 0 && <p className="empty">{I.t(area === 'lines' ? 'tm.nothingLines' : 'tm.nothing')}</p>
       ) : (
-        <svg width={size.width} height={size.height} role="img" aria-label={I.t('tm.aria')}>
+        <svg width={size.width} height={size.height} role="img" aria-label={I.t('tm.aria')} className={showPicked ? 'tm-has-selection' : undefined}>
           {drawn}
-          {picked && <rect className="tm-selected" x={picked.x + 1} y={picked.y + 1} width={Math.max(0, picked.w - 2)} height={Math.max(0, picked.h - 2)} />}
+          <g className="tm-dir-outlines" aria-hidden="true">
+            {outlines}
+          </g>
+          {showPicked && (
+            <g className="tm-picked" aria-hidden="true">
+              <rect x={picked.x} y={picked.y} width={picked.w} height={picked.h} fill={coloring.colorOf(pickedRow)} />
+              {picked.h >= 16 && fitText(picked.name, picked.w - 6) && (
+                <text x={picked.x + 3} y={picked.y + 12} fill={textOn(coloring.colorOf(pickedRow))}>
+                  {fitText(picked.name, picked.w - 6)}
+                </text>
+              )}
+            </g>
+          )}
+          {picked && (
+            <>
+              <rect className="tm-selected-outer" x={picked.x + 1} y={picked.y + 1} width={Math.max(0, picked.w - 2)} height={Math.max(0, picked.h - 2)} />
+              <rect className="tm-selected" x={picked.x + 1} y={picked.y + 1} width={Math.max(0, picked.w - 2)} height={Math.max(0, picked.h - 2)} />
+            </>
+          )}
         </svg>
       )}
     </div>

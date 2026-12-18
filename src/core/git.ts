@@ -141,6 +141,37 @@ export async function readHistory(
         : { code: 'git-history', detail: msg.split('\n').find((l) => l.trim() && !l.startsWith('Command failed')) ?? msg.split('\n')[0] ?? msg },
     };
   }
+  return parseHistory(out);
+}
+
+export async function isAncestor(root: string, ancestor: string, descendant: string): Promise<boolean> {
+  try {
+    await git(root, ['merge-base', '--is-ancestor', ancestor, descendant]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function readHistoryRange(root: string, from: string): Promise<{ history: Map<string, FileHistory>; commits: number }> {
+  const args = [
+    'log',
+    '--no-renames',
+    '--name-only',
+    '--relative',
+    `--format=%x00%H%x09%h%x09%an%x09%at%x09%s`,
+    `${from}..HEAD`,
+  ];
+  try {
+    return parseHistory(await git(root, args));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/does not have any commits yet|bad default revision/.test(msg)) return { history: new Map(), commits: 0 };
+    throw err;
+  }
+}
+
+function parseHistory(out: string): { history: Map<string, FileHistory>; commits: number } {
   const history = new Map<string, FileHistory>();
   let commits = 0;
   for (const chunk of out.split('\0')) {
@@ -166,12 +197,14 @@ export async function readHistory(
  * Cambios sin commit y archivos nuevos. En la extensión vendrá de la API `vscode.git`;
  * aquí, de `git status`. Las rutas de porcelain son relativas a la raíz del repo.
  */
-export async function readStatus(root: string, prefix: string): Promise<{ dirty: Set<string>; untracked: Set<string> }> {
+export async function readStatus(root: string, prefix: string, paths?: readonly string[]): Promise<{ dirty: Set<string>; untracked: Set<string> }> {
   const dirty = new Set<string>();
   const untracked = new Set<string>();
   let out: string;
   try {
-    out = await git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all']);
+    const args = ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all'];
+    if (paths?.length) args.push('--', ...paths.map((p) => (prefix ? `${prefix}${p}` : p)));
+    out = await git(root, args);
   } catch {
     return { dirty, untracked };
   }

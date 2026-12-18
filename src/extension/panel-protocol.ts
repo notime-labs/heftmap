@@ -69,6 +69,8 @@ export interface PanelStatus {
   /** Avance de la fase entre 0 y 1; null si la fase no se puede medir. */
   fraction: number | null;
   error: string | null;
+  /** Resumen localizado de la última reconstrucción o lote aplicado. */
+  updateLabel?: string;
   /** Idioma de la interfaz: el panel lo sigue si cambia el ajuste `heftmap.language`. */
   locale?: Locale;
   /**

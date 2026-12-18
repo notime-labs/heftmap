@@ -130,12 +130,15 @@ export interface Progress {
 /** Avisos durante el análisis, para pintar progreso sin esperar al final. */
 export interface BuildHooks {
   onProgress?: (p: Progress) => void;
+  onProfile?: (phase: ProfilePhase, duration: number) => void;
   /**
    * Índice a medias, en cuanto se conocen los archivos y sus tamaños (antes de git y del
    * uso). Tiene `complete: false`: los datos de git y de uso todavía no valen.
    */
   onPartial?: (index: HeftIndex) => void;
 }
+
+export type ProfilePhase = 'list' | 'read' | 'git' | 'usage.sources' | 'usage.mentions' | 'usage.total';
 
 export interface Timings {
   list: number;

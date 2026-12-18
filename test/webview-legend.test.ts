@@ -21,6 +21,16 @@ describe('panel (DOM): la leyenda filtra la tabla', () => {
     await p.send({ type: 'index', index: { rootName: 'r', complete: true, isGit: true, files, refs: [], commits: [] } });
   });
 
+  it('el selector de color y la leyenda están juntos antes del treemap', () => {
+    const controls = p.$('.tm-color');
+    expect(controls?.querySelector('select')).toBeTruthy();
+    expect(controls?.querySelector('.legend')).toBeTruthy();
+    expect(controls?.nextElementSibling).toBe(p.$('.treemap'));
+    expect(p.$('.tm-bar select')).toBeTruthy();
+    expect(p.$('.legend')?.getAttribute('aria-describedby')).toBe('legend-hint');
+    expect(p.text('#legend-hint')[0]).toContain('Selecciona un grupo para filtrar');
+  });
+
   it('clic en un grupo: la tabla y los totales se quedan con ese grupo, con un chip', async () => {
     expect(names()).toHaveLength(4);
     await p.click(legend('.ts'));
@@ -28,11 +38,14 @@ describe('panel (DOM): la leyenda filtra la tabla', () => {
     expect(p.text('.totals')[0]).toMatch(/^2 de 4 archivos/);
     expect(p.text('.chip.group')[0]).toContain('.ts');
     expect(legend('.ts')?.getAttribute('aria-pressed')).toBe('true');
+    expect(legend('.ts')?.classList.contains('on')).toBe(true);
+    expect(legend('.png')?.classList.contains('off')).toBe(true);
   });
 
   it('otro clic en el mismo grupo lo enseña todo; el ✕ del chip también', async () => {
     await p.click(legend('.ts'));
     expect(names()).toHaveLength(4);
+    expect(legend('.ts')?.classList.contains('on')).toBe(false);
     expect(p.$('.chip.group')).toBeNull();
     await p.click(legend('.png'));
     expect(names()).toEqual(['x.png']);
@@ -42,9 +55,20 @@ describe('panel (DOM): la leyenda filtra la tabla', () => {
 
   it('cambiar el modo de color quita el grupo si ya no existe', async () => {
     await p.click(legend('.png'));
-    const [, color] = p.$$('.tm-bar select');
+    const color = p.$('.tm-color select');
     await p.choose(color, 'usage');
     expect(names()).toHaveLength(4);
     expect(p.$('.chip.group')).toBeNull();
+  });
+
+  it('la leyenda de antigüedad muestra los límites exactos en el tooltip', async () => {
+    const time = Date.UTC(2026, 10, 16);
+    await p.send({ type: 'index', index: {
+      rootName: 'r', complete: true, isGit: true,
+      files: [{ path: 'src/a.ts', size: 900, commit: 0 }], refs: [],
+      commits: [{ hash: 'abc', short: 'abc', author: 'A', subject: 'test', time }],
+    } });
+    await p.choose(p.$('.tm-color select'), 'age');
+    expect(p.$('.legend .leg')?.getAttribute('title')).toContain(`Fechas exactas de los commits (UTC): ≥ ${new Date(time).toISOString()}`);
   });
 });

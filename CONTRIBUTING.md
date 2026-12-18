@@ -81,6 +81,10 @@ npm test            # vitest
 npm run package     # the .vsix must build
 ```
 
+On Windows, the security test for symbolic links requires permission to create file symlinks.
+If it fails with `EPERM`, enable Developer Mode or run the tests with the required privileges.
+CI runs the tests on Linux.
+
 And please:
 
 - Branch from `main` and keep each PR to one topic. `main` is protected: every change goes through

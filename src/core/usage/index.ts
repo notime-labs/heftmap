@@ -2,9 +2,9 @@ import { builtinModules } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
 import { COMPONENT_EXT, extOf } from '../classify.js';
-import type { FileEntry, Phase, Ref, RefKind, Warning } from '../types.js';
+import type { FileEntry, Phase, ProfilePhase, Ref, RefKind, Warning } from '../types.js';
 import { loadWorkspace, packageNameOf, probeFile, type Workspace } from '../workspace.js';
-import { cssUrls, htmlAttrs, mdLinks, packageJsonRefs, quotedStrings, scanCode, tsImports } from './extract.js';
+import { cssUrls, htmlAttrs, mdLinks, packageJsonRefSpecs, quotedStrings, scanCode, tsImports } from './extract.js';
 import { escapeRe, globToRegExp } from '../glob.js';
 import { makeResolver, makeTsResolver } from './resolve.js';
 
@@ -32,21 +32,74 @@ export interface UsageInput {
   /** Paquetes del repo; si no se pasa, se calcula aquí. */
   workspace?: Workspace;
   onProgress?: (phase: Phase, done: number, total: number) => void;
+  onProfile?: (phase: Extract<ProfilePhase, `usage.${string}`>, duration: number) => void;
+  extracted?: Map<string, ExtractedSource>;
+  resolvePaths?: readonly string[];
+  mentionCandidates?: ReadonlySet<string>;
+}
+
+export interface ExtractedUsageRef {
+  spec: string;
+  kind: RefKind;
+}
+
+export interface ExtractedSource {
+  imports: string[];
+  refs: ExtractedUsageRef[];
+  globs: string[][];
+  markdown: boolean;
+  codeImports: boolean;
 }
 
 export interface UsageResult {
   refs: Ref[];
   warnings: Warning[];
+  extracted: Map<string, ExtractedSource>;
+  sourceWarnings: Map<string, Warning[]>;
+}
+
+export function extractUsageSource(from: string, text: string, files: Map<string, FileEntry>): ExtractedSource {
+  const ext = extOf(from);
+  const base = posix.basename(from);
+  const extracted: ExtractedSource = { imports: [], refs: [], globs: [], markdown: false, codeImports: false };
+  const addRefs = (specs: string[], kind: RefKind): void => {
+    for (const spec of specs) extracted.refs.push({ spec, kind });
+  };
+
+  if (base === 'package.json') {
+    addRefs(packageJsonRefSpecs(text), 'script npm');
+  } else if (COMPONENT_EXT.has(ext)) {
+    extracted.imports = ts.preProcessFile(text, true, true).importedFiles.map((f) => f.fileName);
+    addRefs(htmlAttrs(text), 'src/href');
+    addRefs(quotedStrings(text), 'ruta en string');
+  } else if (CODE_EXT.has(ext)) {
+    extracted.imports = tsImports(text, ext);
+    extracted.codeImports = true;
+    const scan = scanCode(text, from);
+    addRefs(scan.strings, 'ruta en string');
+    extracted.globs = scan.globs;
+  } else if (ext === 'md' || ext === 'mdx') {
+    extracted.markdown = true;
+    addRefs([...mdLinks(text), ...htmlAttrs(text)], 'enlace md');
+  } else if (files.get(from)?.category !== 'doc') {
+    if (ext === 'css' || ext === 'scss' || ext === 'sass' || ext === 'less') addRefs(cssUrls(text), 'url()');
+    else if (ext === 'html' || ext === 'htm' || ext === 'svg') addRefs(htmlAttrs(text), 'src/href');
+    addRefs(quotedStrings(text), 'ruta en string');
+  }
+  return extracted;
 }
 
 export function analyzeUsage(input: UsageInput): UsageResult {
+  const started = performance.now();
   const { root, files, texts, sources, publicDir, onProgress } = input;
   const refs: Ref[] = [];
   const seen = new Set<string>();
   const warnings: Warning[] = [];
   const unresolved: string[] = [];
+  const unresolvedBySource = new Map<string, string[]>();
   /** Imports no relativos que no son ni dependencia ni paquete del repo: alias sin resolver. */
   const unresolvedAliases = new Map<string, number>();
+  const aliasesBySource = new Map<string, Map<string, number>>();
 
   const add = (from: string, to: string | null, kind: RefKind): void => {
     if (!to || to === from || !files.has(to)) return;
@@ -121,69 +174,59 @@ export function analyzeUsage(input: UsageInput): UsageResult {
     return out;
   };
 
-  let scanned = 0;
-  onProgress?.('usage', 0, sources.length);
+  const extracted = input.extracted ?? new Map<string, ExtractedSource>();
+  const resolvePaths = input.resolvePaths ?? sources;
   for (const from of sources) {
-    onProgress?.('usage', ++scanned, sources.length);
+    if (extracted.has(from)) continue;
     const text = texts.get(from);
-    if (text == null) continue;
-    const ext = extOf(from);
-    const base = posix.basename(from);
-
-    if (base === 'package.json') {
-      for (const to of packageJsonRefs(text, resolve, from)) add(from, to, 'script npm');
-      continue;
-    }
-    if (COMPONENT_EXT.has(ext)) {
-      // .vue/.svelte/.astro: imports del bloque <script>, atributos de la plantilla y strings.
-      for (const spec of ts.preProcessFile(text, true, true).importedFiles.map((f) => f.fileName)) {
-        add(from, importTarget(spec, from), 'import');
-      }
-      for (const spec of htmlAttrs(text)) add(from, resolve(spec, from), 'src/href');
-      for (const spec of quotedStrings(text)) add(from, resolve(spec, from), 'ruta en string');
-      continue;
-    }
-    if (CODE_EXT.has(ext)) {
-      for (const spec of tsImports(text, ext)) {
-        const to = importTarget(spec, from);
-        if (to) add(from, to, 'import');
-        else if (spec.startsWith('./') || spec.startsWith('../')) unresolved.push(`${from} → ${spec}`);
-        else if (isUnresolvedAlias(spec, from)) {
-          const prefix = `${spec.split('/')[0]}${spec.includes('/') ? '/…' : ''}`;
-          unresolvedAliases.set(prefix, (unresolvedAliases.get(prefix) ?? 0) + 1);
-        }
-      }
-      // Strings del AST: sin comentarios (un JSDoc que cita una ruta no es uso).
-      const scan = scanCode(text, from);
-      for (const spec of scan.strings) add(from, resolve(spec, from), 'ruta en string');
-      for (const patterns of scan.globs) {
-        for (const to of globTargets(patterns, from)) add(from, to, 'import.meta.glob');
-      }
-      continue;
-    }
-    if (ext === 'md' || ext === 'mdx') {
-      // En Markdown solo cuentan los enlaces, y solo hacia recursos y otros documentos:
-      // citar `src/x.ts` en el README no demuestra que el código se use.
-      for (const spec of [...mdLinks(text), ...htmlAttrs(text)]) {
-        const to = resolve(spec, from);
-        const cat = to ? files.get(to)?.category : undefined;
-        if (cat === 'resource' || cat === 'doc') add(from, to, 'enlace md');
-      }
-      continue;
-    }
-    if (files.get(from)?.category === 'doc') continue; // .txt, .rst…: solo para menciones
-    if (ext === 'css' || ext === 'scss' || ext === 'sass' || ext === 'less') {
-      for (const spec of cssUrls(text)) add(from, resolve(spec, from), 'url()');
-    } else if (ext === 'html' || ext === 'htm' || ext === 'svg') {
-      for (const spec of htmlAttrs(text)) add(from, resolve(spec, from), 'src/href');
-    }
-    for (const spec of quotedStrings(text)) add(from, resolve(spec, from), 'ruta en string');
+    if (text != null) extracted.set(from, extractUsageSource(from, text, files));
   }
+  let scanned = 0;
+  onProgress?.('usage', 0, resolvePaths.length);
+  for (const from of resolvePaths) {
+    onProgress?.('usage', ++scanned, resolvePaths.length);
+    const source = extracted.get(from);
+    if (!source) continue;
+    const sourceUnresolved: string[] = [];
+    const sourceAliases = new Map<string, number>();
+    for (const spec of source.imports) {
+      const to = importTarget(spec, from);
+      if (to) add(from, to, 'import');
+      else if (source.codeImports && (spec.startsWith('./') || spec.startsWith('../'))) {
+        const example = `${from} → ${spec}`;
+        unresolved.push(example);
+        sourceUnresolved.push(example);
+      }
+      else if (source.codeImports && isUnresolvedAlias(spec, from)) {
+        const prefix = `${spec.split('/')[0]}${spec.includes('/') ? '/…' : ''}`;
+        unresolvedAliases.set(prefix, (unresolvedAliases.get(prefix) ?? 0) + 1);
+        sourceAliases.set(prefix, (sourceAliases.get(prefix) ?? 0) + 1);
+      }
+    }
+    if (sourceUnresolved.length) unresolvedBySource.set(from, sourceUnresolved);
+    if (sourceAliases.size) aliasesBySource.set(from, sourceAliases);
+    for (const ref of source.refs) {
+      const to = resolve(ref.spec, from);
+      if (source.markdown) {
+        const cat = to ? files.get(to)?.category : undefined;
+        if (cat === 'resource' || cat === 'doc') add(from, to, ref.kind);
+      } else {
+        add(from, to, ref.kind);
+      }
+    }
+    for (const patterns of source.globs) {
+      for (const to of globTargets(patterns, from)) add(from, to, 'import.meta.glob');
+    }
+  }
+  const sourcesFinished = performance.now();
+  input.onProfile?.('usage.sources', sourcesFinished - started);
 
   // 2.ª pasada: menciones, solo para recursos todavía sin referencia (SPEC §3.3).
   const referenced = new Set(refs.map((r) => r.to));
   const haystack = sources.filter((s) => texts.has(s));
-  const pending = [...files.values()].filter((f) => f.category === 'resource' && !f.ignoredByGit && !referenced.has(f.path));
+  const pending = input.mentionCandidates
+    ? [...files.values()].filter((f) => input.mentionCandidates?.has(f.path))
+    : [...files.values()].filter((f) => f.category === 'resource' && !f.ignoredByGit && !referenced.has(f.path));
   let searched = 0;
   if (pending.length) onProgress?.('mentions', 0, pending.length);
   for (const f of pending) {
@@ -203,6 +246,7 @@ export function analyzeUsage(input: UsageInput): UsageResult {
       if (re.test(texts.get(src) ?? '')) add(src, f.path, 'mención');
     }
   }
+  input.onProfile?.('usage.mentions', performance.now() - sourcesFinished);
 
   if (unresolved.length) {
     warnings.push({ code: 'unresolved-imports', count: unresolved.length, examples: unresolved.slice(0, 3) });
@@ -215,5 +259,21 @@ export function analyzeUsage(input: UsageInput): UsageResult {
       prefixes: ranked.slice(0, 5).map(([prefix, n]) => `${prefix} (${n})`),
     });
   }
-  return { refs, warnings };
+  const sourceWarnings = new Map<string, Warning[]>();
+  for (const from of resolvePaths) {
+    const sourceWarning: Warning[] = [];
+    const examples = unresolvedBySource.get(from) ?? [];
+    if (examples.length) sourceWarning.push({ code: 'unresolved-imports', count: examples.length, examples: examples.slice(0, 3) });
+    const aliases = aliasesBySource.get(from);
+    if (aliases?.size) {
+      const ranked = [...aliases.entries()].sort((a, b) => b[1] - a[1]);
+      sourceWarning.push({
+        code: 'unresolved-aliases',
+        count: ranked.reduce((sum, [, count]) => sum + count, 0),
+        prefixes: ranked.map(([prefix, count]) => `${prefix} (${count})`),
+      });
+    }
+    sourceWarnings.set(from, sourceWarning);
+  }
+  return { refs, warnings, extracted, sourceWarnings };
 }

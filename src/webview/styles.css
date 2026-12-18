@@ -96,21 +96,33 @@ button { font: inherit; color: inherit; }
 .treemap svg { display: block; }
 .treemap text { font-size: 11px; pointer-events: none; }
 .tm-dir { cursor: zoom-in; }
-.tm-dir rect { fill: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.25)); }
+.tm-dir rect { fill: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.25))); }
 .tm-dir:hover rect { fill: var(--vscode-list-hoverBackground); }
-.tm-dir text { fill: var(--vscode-foreground); }
+.tm-dir text { fill: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground)); font-weight: 600; }
+.tm-dir-outlines { fill: none; stroke: var(--vscode-contrastBorder, var(--vscode-editor-foreground, #888)); stroke-opacity: 0.4; pointer-events: none; }
 .tm-file { cursor: pointer; }
 .tm-file:hover rect { filter: brightness(1.15); }
+.tm-has-selection .tm-file:not(.dim) { opacity: 0.8; }
 .tm-file.dim { opacity: 0.18; }
-.tm-selected { fill: none; stroke: var(--vscode-editor-foreground, #fff); stroke-width: 2; pointer-events: none; }
-.legend { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 6px 10px; }
+.tm-picked, .tm-selected, .tm-selected-outer { pointer-events: none; }
+.tm-selected, .tm-selected-outer { fill: none; }
+.tm-selected-outer { stroke: #000; stroke-width: 4; }
+.tm-selected { stroke: #fff; stroke-width: 2; }
+.tm-color { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 10px; padding: 0 10px 6px; min-height: 0; }
+.legend { display: flex; flex: 1 1 200px; flex-wrap: wrap; gap: 2px 4px; min-width: 0; max-height: 6em; overflow-y: auto; }
+.legend-hint { flex-basis: 100%; color: var(--vscode-descriptionForeground); font-size: 0.9em; }
 .leg {
-  display: inline-flex; align-items: center; padding: 1px 6px; cursor: pointer;
-  border: 1px solid transparent; border-radius: 3px; background: none;
+  display: inline-flex; align-items: center; min-width: 0; max-width: 100%; padding: 1px 6px; cursor: pointer;
+  text-align: left; overflow-wrap: anywhere;
+  border: 1px solid var(--vscode-widget-border, transparent); border-radius: 3px; background: none;
 }
 .leg:hover { background: var(--vscode-list-hoverBackground); }
-.leg.on { border-color: var(--vscode-focusBorder); }
-.leg.off { opacity: 0.55; }
+.leg.on {
+  border-color: var(--vscode-focusBorder);
+  color: var(--vscode-badge-foreground); background: var(--vscode-badge-background);
+  font-weight: 600;
+}
+.leg.off { opacity: 0.7; }
 
 /* ------------------------------------------------------------ detalle */
 .detail {

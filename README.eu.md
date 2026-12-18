@@ -37,6 +37,8 @@ balio du, monorepoetan ere bai.
 - **Legendako talde baten arabera iragazi**: egin klik talde batean (luzapen bat, erabilera-egoera
   bat, antzinatasun-tarte bat…). Treemap-ak nabarmentzen du eta taulak haren fitxategiak bakarrik
   uzten ditu, «Taldea: X ✕» txiparekin. Beste klik batek edo ✕-k dena erakusten dute.
+- **Antzinatasun-tarteak**: kurtsorea legendako talde baten gainean jartzean, commit-en data
+  zehatzak UTCn erakusten dira.
 - **Zergatik**: fitxategiaren xehetasunak dio zein arauk erabaki duen haren erabilera-egoera
   («Zergatik: ez dago hura erreferentziatzen edo bere izena aipatzen duen fitxategirik»).
 - **Kopiatu taula**: ikusten diren errenkadak kopiatzen ditu, Markdown formatuan (issue edo PR
@@ -80,7 +82,7 @@ balio du, monorepoetan ere bai.
 | `heftmap.git.since` | hutsik | Git historia mugatu biltegi handietan, adib. `1.year` |
 | `heftmap.usage.ignore` | `[]` | Inoiz umezurtz gisa kontatzen ez diren fitxategiak |
 | `heftmap.usage.entryPoints` | `[]` | Sarrera-puntu gehigarriak (framework baten bideak, adibidez) |
-| `heftmap.refreshDelay` | `1500` | Aldaketa baten ondoren berriro aztertu aurretik itxarotekoa, milisegundotan (250–60000) |
+| `heftmap.refreshDelay` | `1500` | Programatutako azterketa oso baten aurretik itxarotekoa, adibidez ezarpenak aldatzean, milisegundotan (250–60000); fitxategien eta git-en aldaketak bereiz multzokatzen dira |
 | `heftmap.autoRefresh` | `true` | Berriro aztertu bere kabuz fitxategiak edo git aldatzean; desaktibatuta = Freskatu-rekin bakarrik |
 | `heftmap.maxTextFileSize` | `5` | Tamaina hau (MB) baino handiagoak diren testuak ez dira irakurtzen: lerrorik eta erabilerarik gabe (1–50) |
 | `heftmap.usage.weakSources` | `["scripts", "tools", "bin"]` | Tooling karpetak: izendatzen dutena aipamena da, ez erabilera |
@@ -99,8 +101,9 @@ deklaratzeak konpontzen du.
 
 ## Muga ezagunak
 
-- Diskoko aldaketa bakoitzak biltegia berriro aztertzen du atzeko planoan. Azterketa
-  inkrementala aurreikusita dago.
+- Fitxategi-aldaketak multzokatu eta inkrementalki aztertzen dira atzeko planoan. Konfigurazio-
+  aldaketek, lote handiek, Git historiaren berridazketek eta **Freskatu** ekintzak azterketa osoa
+  abiarazten dute.
 - Erro-karpeta bat baino gehiagoko lan-eremuan, lehenengoa bakarrik aztertzen da.
 - Izena aldatutako fitxategi batek aldaketak zerotik kontatzen hasten da.
 

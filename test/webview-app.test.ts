@@ -74,6 +74,7 @@ describe('panel (DOM): treemap y detalle', () => {
   it('dibuja un rectángulo por archivo y cabeceras de carpeta', () => {
     expect(p.$$('.tm-file')).toHaveLength(4);
     expect(p.$('.tm-dir title')?.textContent).toContain('public/');
+    expect(p.$$('.tm-dir-outlines rect').length).toBeGreaterThan(0);
     expect(p.text('.crumbs .here')).toEqual(['kart']);
   });
 
@@ -83,6 +84,8 @@ describe('panel (DOM): treemap y detalle', () => {
     expect(p.$('.d-path')?.textContent).toBe('README.md');
     expect(p.$('.d-meta')?.textContent).toContain('300 B');
     expect(p.$('.tm-selected')).toBeTruthy();
+    expect(p.$('.tm-has-selection')).toBeTruthy();
+    expect(p.$('.tm-picked text')?.textContent).toBe('README.md');
   });
 
   it('doble clic abre; los botones del detalle abren y revelan', async () => {
@@ -111,8 +114,22 @@ describe('panel (DOM): treemap y detalle', () => {
     const glb = p.$$('.leg').find((b) => b.textContent === '.glb');
     await p.click(glb);
     expect(p.$$('.tm-file.dim')).toHaveLength(3);
+    expect(p.$('.tm-has-selection')).toBeNull();
+    expect(p.$('.tm-picked')).toBeNull();
+    await p.click(fileCell('kart.glb'));
+    expect(p.$('.tm-has-selection')).toBeTruthy();
+    expect(p.$('.tm-picked')).toBeTruthy();
     await p.click(glb);
     expect(p.$$('.tm-file.dim')).toHaveLength(0);
+  });
+
+  it('no atenúa el gráfico si el archivo seleccionado no está visible', async () => {
+    await p.click(fileCell('README.md'));
+    await p.type(p.$('.filter'), 'src');
+    expect(p.$('.tm-has-selection')).toBeNull();
+    expect(p.$('.tm-selected')).toBeNull();
+    await p.type(p.$('.filter'), '');
+    expect(p.$('.tm-has-selection')).toBeTruthy();
   });
 
   it('cambiar el área a Equilibrado se guarda y no rompe nada', async () => {
@@ -207,7 +224,7 @@ describe('panel (DOM): uso', () => {
     await p.choose(p.$$('.select select')[1], 'recent');
     expect(p.text('.leg')).toEqual(['Nuevo (sin commit)', 'e41d0b7 Añade el kart']);
     await p.choose(p.$$('.select select')[1], 'age');
-    expect(p.text('.leg')).toEqual(['Nuevo (sin commit)', 'hoy – hace 3 d']);
+    expect(p.text('.leg')).toEqual(['Nuevo (sin commit)', '≤ hace 3 d']);
   });
 
   it('columnas Líneas y Cambios: vacías en binarios y en archivos sin commits', () => {

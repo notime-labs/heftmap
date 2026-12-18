@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HeftIndex } from '../src/core/index.js';
+import type { HeftIndex, IndexFileChange } from '../src/core/index.js';
 import { i18n } from '../src/i18n/index.js';
 import { Analysis, type AnalysisListener } from '../src/extension/analysis.js';
 import { HeftLog } from '../src/extension/log.js';
@@ -10,12 +10,30 @@ import { fake, Uri } from './fake-vscode.js';
 /** Ciclo de análisis con `heftmap.refreshDelay` y `heftmap.autoRefresh` (plan, pasos 2.1 y 2.2). */
 const ROOT = '/repo';
 let runs: string[];
+let incremental: IndexFileChange[][];
 let policy: { delay: number; auto: boolean };
 let analysis: Analysis;
 
 const runner: IndexRunner = (root) => {
   runs.push(root);
-  return { result: new Promise<HeftIndex>(() => {}), cancel: () => {} };
+  const index: HeftIndex = {
+    root,
+    complete: true,
+    isGit: false,
+    head: null,
+    commitsRead: 0,
+    files: [],
+    timings: { list: 0, read: 0, git: 0, usage: 0, total: 0 },
+    warnings: [],
+  };
+  return {
+    result: Promise.resolve(index),
+    apply: async (changes) => {
+      incremental.push([...changes]);
+      return index;
+    },
+    cancel: () => {},
+  };
 };
 const listener = (): AnalysisListener => ({
   options: () => ({}),
@@ -36,6 +54,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fake.reset(ROOT);
   runs = [];
+  incremental = [];
   policy = { delay: 1500, auto: true };
   analysis = new Analysis(runner, new HeftLog(() => i18n('es')), listener());
   analysis.setRoot(Uri.file(ROOT) as any);
@@ -64,6 +83,22 @@ describe('Analysis: refresco', () => {
     expect(runs).toHaveLength(1);
   });
 
+  it('agrupa cambios de archivos y los aplica al worker persistente', async () => {
+    await analysis.rebuild('reason.start');
+    runs = [];
+    fake.fs.change.fire(at('src/a.ts'));
+    await vi.advanceTimersByTimeAsync(200);
+    fake.fs.create.fire(at('src/b.ts'));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(incremental).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(runs).toHaveLength(0);
+    expect(incremental).toEqual([[
+      { path: 'src/a.ts', kind: 'changed' },
+      { path: 'src/b.ts', kind: 'created' },
+    ]]);
+  });
+
   it('con autoRefresh desactivado, ni el disco ni un commit relanzan; a mano sí', async () => {
     policy.auto = false;
     fake.fs.change.fire(at('src/a.ts'));
@@ -79,5 +114,17 @@ describe('Analysis: refresco', () => {
     analysis.schedule('reason.settings');
     await vi.advanceTimersByTimeAsync(1500);
     expect(runs).toHaveLength(1);
+  });
+
+  it('conserva una reconstrucción planificada aunque llegue un evento de archivo', async () => {
+    analysis.schedule('reason.settings');
+    fake.fs.change.fire(at('src/a.ts'));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(runs).toHaveLength(0);
+    expect(incremental).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(runs).toHaveLength(1);
+    expect(incremental).toHaveLength(0);
   });
 });

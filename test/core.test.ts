@@ -1,6 +1,8 @@
-import { rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildIndex, type FileEntry, type HeftIndex } from '../src/core/index.js';
+import { buildIndex, buildIndexState, type FileEntry, type HeftIndex } from '../src/core/index.js';
 import { hotspots } from '../src/report.js';
 import { createKartGame, createRepo } from './fixture.js';
 
@@ -180,6 +182,116 @@ describe('exclude (ajuste heftmap.exclude)', () => {
   let dir: string;
   beforeAll(() => {
     dir = createKartGame();
+  });
+
+  describe('índice incremental', () => {
+    it('actualiza un origen y mantiene el resultado equivalente al análisis completo', async () => {
+      const dir = createKartGame();
+      try {
+        const state = await buildIndexState(dir);
+        const track = path.join(dir, 'src/game/Track.ts');
+        writeFileSync(track, `${readFileSync(track, 'utf8')}\nconst optionalModel = '/models/trees.glb'\n`);
+        const incremental = await state.apply([{ path: 'src/game/Track.ts', kind: 'changed' }]);
+        const complete = await buildIndex(dir);
+        const summary = (i: HeftIndex) => i.files.map((f) => ({
+          path: f.path,
+          size: f.size,
+          lines: f.lines,
+          usage: f.usage,
+          rule: f.usageRule,
+          dirty: f.dirty,
+          refsIn: f.refsIn,
+          refsOut: f.refsOut,
+        }));
+        expect(summary(incremental)).toEqual(summary(complete));
+        expect(incremental.warnings).toEqual(complete.warnings);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('mantiene equivalencia tras una secuencia de ediciones, alta, cambio y baja', async () => {
+      const dir = createKartGame();
+      try {
+        const state = await buildIndexState(dir);
+        const track = path.join(dir, 'src/game/Track.ts');
+        const original = readFileSync(track, 'utf8');
+        const expectEquivalent = async (incremental: HeftIndex): Promise<void> => {
+          const complete = await buildIndex(dir);
+          expect(incremental.files).toEqual(complete.files);
+          expect(incremental.warnings).toEqual(complete.warnings);
+        };
+
+        writeFileSync(track, `${original}\nimport './missing-a.js'\nimport './missing-b.js'\nimport './missing-c.js'\nimport './missing-d.js'\n`);
+        const withUnresolvedImports = await state.apply([{ path: 'src/game/Track.ts', kind: 'changed' }]);
+        await expectEquivalent(withUnresolvedImports);
+        const unresolved = withUnresolvedImports.warnings.find((warning) => warning.code === 'unresolved-imports');
+        expect(unresolved?.code).toBe('unresolved-imports');
+        if (unresolved?.code === 'unresolved-imports') {
+          expect(unresolved.count).toBeGreaterThan(3);
+          expect(unresolved.examples).toHaveLength(3);
+        }
+
+        writeFileSync(track, `${original}\nconst optionalModel = '/models/trees.glb'\n`);
+        await expectEquivalent(await state.apply([{ path: 'src/game/Track.ts', kind: 'changed' }]));
+
+        const asset = 'public/audio/new.mp3';
+        writeFileSync(path.join(dir, asset), 'audio');
+        await expectEquivalent(await state.apply([{ path: asset, kind: 'created' }]));
+
+        writeFileSync(path.join(dir, asset), 'updated audio');
+        await expectEquivalent(await state.apply([{ path: asset, kind: 'changed' }]));
+
+        rmSync(path.join(dir, asset));
+        await expectEquivalent(await state.apply([{ path: asset, kind: 'deleted' }]));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 30000);
+
+    it('reconstruye ante altas o bajas para no dejar referencias obsoletas', async () => {
+      const dir = createKartGame();
+      try {
+        const state = await buildIndexState(dir);
+        writeFileSync(path.join(dir, 'public/audio/new.mp3'), 'audio');
+        const created = await state.apply([{ path: 'public/audio/new.mp3', kind: 'created' }]);
+        expect(created.files.map((f) => f.path)).toContain('public/audio/new.mp3');
+        const full = await buildIndex(dir);
+        expect(created.files.map((f) => [f.path, f.size, f.usage])).toEqual(full.files.map((f) => [f.path, f.size, f.usage]));
+
+        const stateAfterCreate = await buildIndexState(dir);
+        rmSync(path.join(dir, 'public/audio/new.mp3'));
+        const deleted = await stateAfterCreate.apply([{ path: 'public/audio/new.mp3', kind: 'deleted' }]);
+        const afterDelete = await buildIndex(dir);
+        expect(deleted.files.map((f) => [f.path, f.size, f.usage])).toEqual(afterDelete.files.map((f) => [f.path, f.size, f.usage]));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }, 20000);
+
+    it('suma commits nuevos cuando HEAD avanza linealmente', async () => {
+      const dir = createKartGame();
+      try {
+        const state = await buildIndexState(dir);
+        execFileSync('git', ['add', 'src/game/Physics.ts'], { cwd: dir, stdio: 'ignore' });
+        execFileSync('git', ['-c', 'user.name=David', '-c', 'user.email=d@example.com', 'commit', '-m', 'incremental'], {
+          cwd: dir,
+          stdio: 'ignore',
+        });
+        const incremental = await state.apply([{ kind: 'git' }]);
+        const complete = await buildIndex(dir);
+        const at = (index: HeftIndex) => index.files.find((f) => f.path === 'src/game/Physics.ts');
+        expect(at(incremental)).toMatchObject({
+          changes: at(complete)?.changes,
+          lastCommit: { hash: at(complete)?.lastCommit?.hash, subject: 'incremental' },
+          dirty: false,
+        });
+        expect(incremental.head).toBe(complete.head);
+        expect(incremental.commitsRead).toBe(complete.commitsRead);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const paths = (i: HeftIndex): string[] => i.files.map((f) => f.path);

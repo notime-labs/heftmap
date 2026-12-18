@@ -176,11 +176,11 @@ export function createMonorepo(): string {
   write('packages/kit/dist/i18n/index.d.ts', 'export declare const t: (k: string) => string\n');
   write('packages/kit/dist/i18n/index.js', 'export const t = (k) => k\n');
   mkdirSync(path.join(root, 'node_modules/@acme'), { recursive: true });
-  symlinkSync(path.join(root, 'packages/kit'), path.join(root, 'node_modules/@acme/kit'), 'dir');
+  symlinkSync(path.join(root, 'packages/kit'), path.join(root, 'node_modules/@acme/kit'), process.platform === 'win32' ? 'junction' : 'dir');
 
   // `@acme/theme` instalado como enlace de workspace: TypeScript lo resuelve por node_modules.
   mkdirSync(path.join(root, 'node_modules/@acme'), { recursive: true });
-  symlinkSync(path.join(root, 'packages/theme'), path.join(root, 'node_modules/@acme/theme'), 'dir');
+  symlinkSync(path.join(root, 'packages/theme'), path.join(root, 'node_modules/@acme/theme'), process.platform === 'win32' ? 'junction' : 'dir');
 
   const git = (...args: string[]): void => void execFileSync('git', args, { cwd: root, stdio: 'ignore' });
   git('init', '-q');

@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildIndex, type HeftIndex, type Progress } from '../src/core/index.js';
 import { CancelledError, workerRunner, type IndexRunner } from '../src/extension/runner.js';
 import { createKartGame } from './fixture.js';
@@ -15,6 +15,7 @@ import { createKartGame } from './fixture.js';
 let root: string;
 let out: string;
 let run: IndexRunner;
+const jobs: { cancel(): void }[] = [];
 
 beforeAll(async () => {
   root = createKartGame();
@@ -35,12 +36,16 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
   rmSync(out, { recursive: true, force: true });
 });
+afterEach(() => {
+  for (const job of jobs.splice(0)) job.cancel();
+});
 
 describe('análisis en un worker', () => {
   it('da el mismo índice que el núcleo en el mismo hilo, con progreso y un índice a medias antes', async () => {
     const progress: Progress[] = [];
     const partials: HeftIndex[] = [];
     const job = run(root, {}, { onProgress: (p) => progress.push(p), onPartial: (i) => partials.push(i) });
+    jobs.push(job);
     const index = await job.result;
     const direct = await buildIndex(root);
 
@@ -60,12 +65,27 @@ describe('análisis en un worker', () => {
 
   it('cancelar termina el worker y rechaza con CancelledError', async () => {
     const job = run(root, {}, { onProgress: () => undefined, onPartial: () => undefined });
+    jobs.push(job);
     job.cancel();
     await expect(job.result).rejects.toBeInstanceOf(CancelledError);
   });
 
+  it('aplica cambios en el mismo worker y conserva equivalencia con buildIndex', async () => {
+    const job = run(root, {}, { onProgress: () => undefined, onPartial: () => undefined });
+    jobs.push(job);
+    await job.result;
+    const file = path.join(root, 'src/game/Track.ts');
+    writeFileSync(file, `${readFileSync(file, 'utf8')}\nconst optionalModel = '/models/trees.glb'\n`);
+    const incremental = await job.apply!([{ path: 'src/game/Track.ts', kind: 'changed' }]);
+    const direct = await buildIndex(root);
+    expect(incremental.files.map((f) => [f.path, f.usage, f.refsIn, f.refsOut])).toEqual(
+      direct.files.map((f) => [f.path, f.usage, f.refsIn, f.refsOut]),
+    );
+  });
+
   it('un fallo dentro del worker llega como error, no como cuelgue', async () => {
     const job = run(path.join(root, 'no-existe'), {}, { onProgress: () => undefined, onPartial: () => undefined });
+    jobs.push(job);
     await expect(job.result).rejects.toThrow();
   });
 });
