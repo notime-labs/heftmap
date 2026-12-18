@@ -23,6 +23,7 @@ export interface LegendItem {
   color: string;
   count: number;
   size: number;
+  detail?: string;
 }
 
 export interface Coloring {
@@ -91,7 +92,7 @@ function byExt(rows: readonly Row[], I: I18n): Coloring {
 }
 
 /** Grupos fijos, en este orden; en la leyenda solo salen los que tienen archivos. */
-function fixedGroups(mode: ColorMode, rows: readonly Row[], keyOf: (r: Row) => string, groups: readonly { key: string; label: string; color: string }[]): Coloring {
+function fixedGroups(mode: ColorMode, rows: readonly Row[], keyOf: (r: Row) => string, groups: readonly { key: string; label: string; color: string; detail?: string }[]): Coloring {
   const stats = groupLegend(rows, keyOf);
   const color = new Map(groups.map((g) => [g.key, g.color]));
   return {
@@ -201,6 +202,56 @@ export function quantileFloors(values: readonly number[], n: number): number[] {
   return floors;
 }
 
+/** Formato relativo con precisión creciente cuando los cortes coinciden al redondear. */
+function ageBoundaries(floors: readonly number[], I: I18n, now: number): string[] {
+  const precise = (time: number, precision: number): string => {
+    let remaining = Math.floor(Math.abs(now - time) / precision) * precision;
+    if (remaining === 0) return I.t('rel.now');
+    const units: readonly [number, (n: string) => string][] = [
+      [86_400_000, (n) => I.t('legend.ageDay', { n })],
+      [3_600_000, (n) => I.t('legend.ageHour', { n })],
+      [60_000, (n) => `${n} min`],
+      [1_000, (n) => `${n} s`],
+      [1, (n) => `${n} ms`],
+    ];
+    const parts: string[] = [];
+    for (const [unit, format] of units) {
+      const value = Math.floor(remaining / unit);
+      if (value) parts.push(format(I.num(value)));
+      remaining %= unit;
+    }
+    return I.t(time > now ? 'legend.ageFuture' : 'legend.agePast', { duration: parts.join(' ') });
+  };
+  const formats: ((time: number) => string)[] = [
+    ...(floors.some((time) => time > now) ? [] : [(time: number) => I.rel(time, now), (time: number) => I.relFine(time, now)]),
+    ...[3_600_000, 60_000, 1_000, 1].map((precision) => (time: number) => precise(time, precision)),
+  ];
+  for (const format of formats) {
+    const labels = floors.map(format);
+    if (labels.some((label) => label === I.t('rel.today') || label === I.t('rel.yesterday'))) continue;
+    if (new Set(labels).size === labels.length && labels.every((label, i) => floors[i] === now || label !== I.t('rel.now'))) return labels;
+  }
+  // Los tiempos de Git tienen resolución de segundos; con milisegundos ya se distinguen.
+  return floors.map((time) => precise(time, 1));
+}
+
+function ageRange(from: string, to: string, I: I18n): string {
+  const marker = '{duration}';
+  for (const key of ['legend.agePast', 'legend.ageFuture'] as const) {
+    const [prefix = '', suffix = ''] = I.t(key).split(marker);
+    const unwrap = (label: string): string | undefined =>
+      label.startsWith(prefix) && label.endsWith(suffix) && label.length >= prefix.length + suffix.length
+        ? label.slice(prefix.length, suffix ? -suffix.length : undefined)
+        : undefined;
+    const start = unwrap(from);
+    const end = unwrap(to);
+    if (start !== undefined && end !== undefined) {
+      return I.t(key, { duration: `> ${start} – ≤ ${end}` });
+    }
+  }
+  return `> ${from} – ≤ ${to}`;
+}
+
 /** Antigüedad (SPEC §2.2): 5 tramos por cuantiles del propio repo, no por fechas fijas. */
 function byAge(rows: readonly Row[], I: I18n, now: number): Coloring {
   const floors = quantileFloors(rows.filter((r) => r.commit && !r.untracked).map((r) => (r.commit as PanelCommit).time), AGE_COLORS.length);
@@ -210,22 +261,13 @@ function byAge(rows: readonly Row[], I: I18n, now: number): Coloring {
     const t = r.commit.time;
     return `t${Math.max(0, floors.findIndex((f) => t >= f))}`;
   };
-  // Etiqueta de cada tramo: «hoy – hace 2 sem», «hace 2 sem – hace 3 meses». Si dos tramos
-  // quedan con la misma etiqueta (todo el repo es de hoy: «hoy · hoy · hoy»), se repite con la
-  // escala fina: «ahora – hace 3 h», «hace 3 h – hace 20 h».
-  const labelsWith = (rel: (time: number, now: number) => string): string[] =>
-    floors.map((floor, i) => {
-      const newest = i === 0 ? now : (floors[i - 1] as number);
-      const from = rel(floor, now);
-      const to = rel(newest, now);
-      return to === from ? from : I.t('legend.range', { to, from });
-    });
-  let labels = labelsWith(I.rel);
-  if (new Set(labels).size < labels.length) labels = labelsWith(I.relFine);
-  const groups = floors.map((_, i) => {
+  const boundaries = ageBoundaries(floors, I, now);
+  const groups = floors.map((floor, i) => {
     // Con menos de 5 tramos se reparten los colores de punta a punta.
     const color = AGE_COLORS[floors.length === 1 ? 0 : Math.round((i * (AGE_COLORS.length - 1)) / (floors.length - 1))] as string;
-    return { key: `t${i}`, label: labels[i] as string, color };
+    const label = i === 0 ? `≤ ${boundaries[i]}` : ageRange(boundaries[i - 1] as string, boundaries[i] as string, I);
+    const detail = `≥ ${new Date(floor).toISOString()}${i === 0 ? '' : ` · < ${new Date(floors[i - 1] as number).toISOString()}`}`;
+    return { key: `t${i}`, label, color, detail };
   });
   return fixedGroups('age', rows, keyOf, [
     { key: NEW, label: I.t('legend.new'), color: '#b07aa1' },

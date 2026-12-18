@@ -21,7 +21,7 @@
   "config.language.auto": "El idioma del editor (inglés si no es castellano ni euskera)",
   "capabilities.untrusted": "En modo restringido Heftmap no ejecuta git: muestra tamaños y uso, sin historial ni cambios sin commit. Se ignoran los ajustes de Heftmap del workspace.",
   "command.copyReport": "Copiar informe de errores",
-  "config.refreshDelay": "Milisegundos que se espera tras un cambio (en disco, en git o en los ajustes) antes de volver a analizar. Entre 250 y 60000.",
+  "config.refreshDelay": "Milisegundos de espera antes de un análisis completo programado, por ejemplo tras cambiar los ajustes. Los cambios de archivos y git se agrupan por separado. Entre 250 y 60000.",
   "config.autoRefresh": "Volver a analizar automáticamente cuando cambian los archivos o git. Si se desactiva, solo se vuelve a analizar con el botón Refrescar (o al cambiar un ajuste).",
   "config.maxTextFileSize": "Los archivos de texto más grandes que esto (en MB) no se leen: se conoce su tamaño, pero no sus líneas ni su uso. Entre 1 y 50.",
   "config.usage.weakSources": "Carpetas de tooling (rutas relativas). Lo que nombran sus archivos cuenta como mención, no como uso: un generador nombra lo que escribe.",

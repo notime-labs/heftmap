@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0
+
+### Analysis
+
+- File changes are batched and analyzed incrementally in the background. When incremental
+  analysis cannot be applied safely, Heftmap falls back to a full analysis.
+- The panel reports whether the last update was incremental, a Git update or a full analysis.
+- The CLI supports `--profile` to report analysis timings and memory usage.
+
+### Panel
+
+- Folder outlines and a stronger selection highlight make the treemap easier to read.
+- The legend appears next to the colour selector and explains how to filter by group.
+- Age ranges use more precise labels when needed and show exact UTC commit dates on hover.
+
 ## 0.1.0 — first public release
 
 ### Side bar and panel

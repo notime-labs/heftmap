@@ -34,6 +34,8 @@ audio, texturas), sirve en cualquier repo con git, también en monorepos.
 - **Filtrar por un grupo de la leyenda**: clic en un grupo (una extensión, un estado de uso, un
   tramo de antigüedad…). El treemap lo resalta y la tabla deja solo sus archivos, con el chip
   «Grupo: X ✕». Otro clic o el ✕ lo enseñan todo.
+- **Tramos de antigüedad**: al pasar el cursor por un grupo de la leyenda se ven las fechas exactas
+  de los commits en UTC.
 - **Por qué**: el detalle de un archivo dice qué regla decidió su estado de uso («Por qué: ningún
   archivo lo referencia ni menciona su nombre»).
 - **Copiar tabla**: copia las filas que se ven, en Markdown (para un issue o un PR) o en CSV (para
@@ -76,7 +78,7 @@ audio, texturas), sirve en cualquier repo con git, también en monorepos.
 | `heftmap.git.since` | vacío | Limitar el historial en repos grandes, p. ej. `1.year` |
 | `heftmap.usage.ignore` | `[]` | Archivos que nunca cuentan como huérfanos |
 | `heftmap.usage.entryPoints` | `[]` | Puntos de entrada extra (rutas de un framework, por ejemplo) |
-| `heftmap.refreshDelay` | `1500` | Milisegundos de espera tras un cambio antes de volver a analizar (250–60000) |
+| `heftmap.refreshDelay` | `1500` | Espera en milisegundos antes de un análisis completo programado, p. ej. al cambiar ajustes (250–60000); los cambios de archivos y git se agrupan por separado |
 | `heftmap.autoRefresh` | `true` | Volver a analizar automáticamente al cambiar archivos o git; desactivado = solo con Refrescar |
 | `heftmap.maxTextFileSize` | `5` | Los textos de más de este tamaño (MB) no se leen: sin líneas ni uso (1–50) |
 | `heftmap.usage.weakSources` | `["scripts", "tools", "bin"]` | Carpetas de tooling: lo que nombran cuenta como mención, no como uso |
@@ -94,8 +96,9 @@ están en la configuración del bundler (Vite, Metro, Babel) no se pueden seguir
 
 ## Límites conocidos
 
-- Cada cambio en disco vuelve a analizar el repo en segundo plano. El análisis incremental está
-  planificado.
+- Los cambios de archivos se agrupan y analizan incrementalmente en segundo plano. Los cambios de
+  configuración, lotes grandes, reescrituras del historial de Git y **Refrescar** ejecutan un
+  análisis completo.
 - En un workspace con varias carpetas raíz solo se analiza la primera.
 - Un archivo renombrado empieza a contar cambios desde cero.
 

@@ -4,7 +4,7 @@ import type { BuildOptions, FileEntry, HeftIndex, Progress } from '../core/index
 import { renderTable, type TableFormat } from '../report.js';
 import { i18n, resolveLocale, type I18n, type Locale } from '../i18n/index.js';
 import { invalidPatternsText, warningText } from '../i18n/warnings.js';
-import { Analysis, type Reason } from './analysis.js';
+import { Analysis, type AnalysisUpdate, type Reason } from './analysis.js';
 import { HeftDecorations } from './decorations.js';
 import { addUsageIgnore, readSettings, toBuildOptions } from './settings.js';
 import { FoldersProvider } from './folders-view.js';
@@ -78,8 +78,10 @@ class Heft implements vscode.Disposable, PanelHost {
   private indexAt = 0;
   private scope: string[];
   private error: string | undefined;
+  private updateLabel: string | undefined;
   /** Rutas del índice actual, para descartar eventos de disco que no le afectan. */
   private known = new Set<string>();
+  private knownFolded = new Map<string, string>();
   /** Planifica, lanza y cancela los análisis, y vigila el disco. */
   private readonly analysis: Analysis;
 
@@ -100,6 +102,11 @@ class Heft implements vscode.Disposable, PanelHost {
     this.analysis = new Analysis(runner, log, {
       options: (root) => this.analysisOptions(root),
       inIndex: (rel) => this.known.has(rel) || !!this.tree?.byPath.has(rel),
+      canonicalPath: (rel) => {
+        if (this.known.has(rel)) return rel;
+        if (process.platform !== 'win32') return rel;
+        return this.knownFolded.get(rel.toLowerCase()) ?? rel;
+      },
       isGit: () => !!this.index?.isGit,
       refresh: () => {
         const s = readSettings(this.root);
@@ -123,7 +130,7 @@ class Heft implements vscode.Disposable, PanelHost {
         this.setIndex(partial);
         this.render();
       },
-      onComplete: (index, reason) => this.onIndex(index, reason),
+      onComplete: (index, reason, update) => this.onIndex(index, reason, update),
       onError: (err, reason) => this.onAnalysisError(err, reason),
       onEnd: () => this.render(),
     });
@@ -264,9 +271,15 @@ class Heft implements vscode.Disposable, PanelHost {
     return toBuildOptions(readSettings(root), vscode.workspace.isTrusted);
   }
 
-  private onIndex(index: HeftIndex, reason: Reason): void {
+  private onIndex(index: HeftIndex, reason: Reason, update: AnalysisUpdate): void {
     this.setIndex(index);
     this.error = undefined;
+    const time = this.I.time(this.indexAt);
+    this.updateLabel = update.incremental
+      ? update.files > 0
+        ? this.I.t('panel.incrementalUpdate', { n: this.I.num(update.files), time })
+        : this.I.t('panel.gitUpdate', { time })
+      : this.I.t('panel.fullUpdate', { time });
     // Carpetas del ámbito que ya no existen (borradas, renombradas): no tendrían casilla que desmarcar.
     const alive = this.scope.filter((s) => this.tree?.byPath.has(s));
     if (alive.length !== this.scope.length) {
@@ -288,6 +301,7 @@ class Heft implements vscode.Disposable, PanelHost {
         total: I.ms(t.total),
       }),
     );
+    this.log.info(this.updateLabel);
     for (const w of index.warnings) this.log.warn(warningText(w, I));
     this.warnInvalidPatterns('heftmap.hotspots.exclude', pathMatcher(readSettings(this.root).hotspotsExclude).invalid);
   }
@@ -308,13 +322,16 @@ class Heft implements vscode.Disposable, PanelHost {
     this.indexAt = Date.now();
     this.tree = buildFolderTree(index);
     this.known = new Set(index.files.map((f) => f.path));
+    this.knownFolded = new Map(index.files.map((f) => [f.path.toLowerCase(), f.path]));
     this.panel.indexChanged();
   }
 
   private clearIndex(): void {
     this.index = undefined;
+    this.updateLabel = undefined;
     this.tree = undefined;
     this.known = new Set();
+    this.knownFolded = new Map();
     this.panel.indexChanged();
   }
 
@@ -336,6 +353,7 @@ class Heft implements vscode.Disposable, PanelHost {
       progress: this.analysis.building ? progressLabel(this.analysis.progress, this.I) : null,
       fraction: p && p.total > 0 ? p.done / p.total : null,
       error: this.error ?? null,
+      updateLabel: this.updateLabel,
       locale: this.I.locale,
       defaults: { area: settings.panelDefaultArea, color: settings.panelDefaultColor },
     };

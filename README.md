@@ -37,6 +37,7 @@ models, audio, textures), useful in any git repository, including monorepos.
 - **Filter by legend group**: click a group in the legend (an extension, a usage state, an age
   band…). The treemap highlights it and the table keeps only its files, with a «Group: X ✕» chip.
   Click again or ✕ to show everything.
+- **Age ranges** show exact commit dates in UTC when you hover over a legend group.
 - **Why**: the detail of a file says which rule decided its usage state («Why: no file refers to it
   or mentions its name»).
 - **Copy table**: copies the rows shown, as Markdown (for an issue or a PR) or CSV (for a
@@ -79,7 +80,7 @@ models, audio, textures), useful in any git repository, including monorepos.
 | `heftmap.git.since` | empty | Limit the git history in large repos, e.g. `1.year` |
 | `heftmap.usage.ignore` | `[]` | Files that never count as orphans |
 | `heftmap.usage.entryPoints` | `[]` | Extra entry points (framework routes, for example) |
-| `heftmap.refreshDelay` | `1500` | Milliseconds to wait after a change before analyzing again (250–60000) |
+| `heftmap.refreshDelay` | `1500` | Wait before a scheduled full analysis, e.g. after settings change, in milliseconds (250–60000); file and git changes are batched separately |
 | `heftmap.autoRefresh` | `true` | Analyze again automatically when files or git change; off = only with Refresh |
 | `heftmap.maxTextFileSize` | `5` | Text files above this size (MB) are not read: no lines, no usage (1–50) |
 | `heftmap.usage.weakSources` | `["scripts", "tools", "bin"]` | Tooling folders: what they name counts as a mention, not as use |
@@ -97,7 +98,8 @@ and declaring them in a tsconfig `paths` fixes it.
 
 ## Known limits
 
-- Every change on disk re-analyzes the repo in the background. Incremental analysis is planned.
+- File changes are batched and analyzed incrementally in the background. Changes to analysis
+  configuration, large batches, Git history rewrites and **Refresh** trigger a full analysis.
 - In a multi-root workspace only the first folder is analyzed.
 - A renamed file starts counting changes from zero.
 

@@ -253,7 +253,7 @@ describe('git (fase 5)', () => {
     const c = coloring('age', rows, ES, now);
     expect(c.legend.map((l) => l.count)).toEqual([1, 3, 2, 2, 2, 2, 1]);
     expect(c.legend[0]!.label).toBe('Nuevo (sin commit)');
-    expect(c.legend[1]!.label).toBe('hoy – hace 3 meses');
+    expect(c.legend[1]!.label).toBe('≤ hace 3 meses');
     expect(c.legend.at(-1)!.label).toBe('Sin dato de git');
     expect(c.keyOf(row('src/f0.ts'))).toBe('t0');
     expect(c.keyOf(row('src/f9.ts'))).toBe('t4');
@@ -273,13 +273,63 @@ describe('git (fase 5)', () => {
     const labels = c.legend.map((l) => l.label);
     expect(labels).toHaveLength(5);
     expect(new Set(labels).size).toBe(labels.length);
-    expect(labels[0]).toMatch(/^ahora – hace \d+ h$/);
+    expect(labels[0]).toMatch(/^≤ hace \d+ h$/);
     expect(labels.some((l) => l.includes('hoy'))).toBe(false);
   });
 
   it('«Antigüedad» con tramos que ya se distinguen: sigue con la escala normal', () => {
     const c = coloring('age', rows, ES, now);
     expect(c.legend.some((l) => /min|\bh\b/.test(l.label))).toBe(false);
+  });
+
+  it.each(['en', 'es', 'eu'] as const)('«Antigüedad» distingue cortes del mismo día en %s sin cambiar los grupos', (locale) => {
+    const hour = DAY / 24;
+    const ages = [1, 2, 3, 4, 5].map((n) => 31 * DAY + n * hour);
+    const close = ages.map((age, i) => ({ ...commit(i, 0), time: now - age }));
+    const closeRows = toRows(close.map((_, i) => ({ path: `f${i}`, size: 1, commit: i })), [], { commits: close });
+    const c = coloring('age', closeRows, i18n(locale), now);
+    expect(c.legend.map((l) => l.count)).toEqual([1, 1, 1, 1, 1]);
+    expect(new Set(c.legend.map((l) => l.label)).size).toBe(5);
+    expect(c.legend[0]!.label).toContain(locale === 'eu' ? '31 egun 1 ordu' : '31 d 1 h');
+    expect(c.legend[1]!.label).toContain(locale === 'eu' ? '31 egun 2 ordu' : '31 d 2 h');
+    const expected = {
+      en: '> 31 d 1 h – ≤ 31 d 2 h ago',
+      es: 'hace > 31 d 1 h – ≤ 31 d 2 h',
+      eu: 'duela > 31 egun 1 ordu – ≤ 31 egun 2 ordu',
+    };
+    expect(c.legend[1]!.label).toBe(expected[locale]);
+    expect(closeRows.map((r) => c.keyOf(r))).toEqual(['t0', 't1', 't2', 't3', 't4']);
+    expect(c.legend[1]!.detail).toBe(`≥ ${new Date(close[1]!.time).toISOString()} · < ${new Date(close[0]!.time).toISOString()}`);
+  });
+
+  it('mantiene explícitos los límites cuando el tramo cruza el presente', () => {
+    const close = [now + 60_000, now, now - 60_000].map((time, i) => ({ ...commit(i, 0), time }));
+    const closeRows = toRows(close.map((_, i) => ({ path: `f${i}`, size: 1, commit: i })), [], { commits: close });
+    const labels = coloring('age', closeRows, ES, now).legend.map((l) => l.label);
+    expect(labels).toEqual(['≤ dentro de 1 min', '> dentro de 1 min – ≤ ahora', '> ahora – ≤ hace 1 min']);
+  });
+
+  it.each(['en', 'es', 'eu'] as const)('«Antigüedad» distingue cortes muy próximos y futuros en %s', (locale) => {
+    for (const step of [60_000, 1_000, 1]) {
+      const times = [2, 1, 0, -1, -2, -2].map((n) => now + n * step);
+      const close = times.map((time, i) => ({ ...commit(i, 0), time }));
+      const closeRows = toRows(close.map((_, i) => ({ path: `f${i}`, size: 1, commit: i })), [], { commits: close });
+      const I = i18n(locale);
+      const c = coloring('age', closeRows, I, now);
+      expect(c.legend).toHaveLength(5);
+      expect(new Set(c.legend.map((l) => l.label)).size).toBe(5);
+      expect(c.legend[0]!.label).toContain(locale === 'en' ? 'in ' : locale === 'es' ? 'dentro de' : 'barru');
+      expect(c.legend[2]!.label).toContain(I.t('rel.now'));
+      expect(closeRows.map((r) => c.keyOf(r))).toEqual(['t0', 't1', 't2', 't3', 't4', 't4']);
+    }
+  });
+
+  it('un único tramo reciente muestra una duración, no «hoy» o «ayer»', () => {
+    for (const [days, label] of [[0.5, '≤ hace 12 h'], [1, '≤ hace 24 h']] as const) {
+      const recent = [commit(0, days)];
+      const recentRows = toRows([{ path: 'f', size: 1, commit: 0 }], [], { commits: recent });
+      expect(coloring('age', recentRows, ES, now).legend[0]!.label).toBe(label);
+    }
   });
 
   it('color «Commits recientes»: solo los últimos 8; mismo commit, mismo color', () => {

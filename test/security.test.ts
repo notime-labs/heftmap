@@ -74,15 +74,16 @@ describe('seguridad: git', () => {
   it('git se busca en el PATH sin mirar la carpeta analizada ni rutas relativas', () => {
     const repo = tmp('planted');
     const planted = path.join(repo, 'tools');
+    const executable = process.platform === 'win32' ? 'git.exe' : 'git';
     mkdirSync(planted);
-    writeFileSync(path.join(planted, 'git'), '#!/bin/sh\n');
-    chmodSync(path.join(planted, 'git'), 0o755);
+    writeFileSync(path.join(planted, executable), '#!/bin/sh\n');
+    chmodSync(path.join(planted, executable), 0o755);
     const realDir = tmp('realbin');
-    writeFileSync(path.join(realDir, 'git'), '#!/bin/sh\n');
-    chmodSync(path.join(realDir, 'git'), 0o755);
-    const PATH = ['.', 'tools', planted, repo, realDir].join(':');
-    expect(findGit(repo, { PATH }, 'linux')).toBe(path.join(realDir, 'git'));
-    expect(findGit(repo, { PATH: ['.', planted].join(':') }, 'linux')).toBeNull();
+    writeFileSync(path.join(realDir, executable), '#!/bin/sh\n');
+    chmodSync(path.join(realDir, executable), 0o755);
+    const PATH = ['.', 'tools', planted, repo, realDir].join(path.delimiter);
+    expect(findGit(repo, { PATH })).toBe(path.join(realDir, executable));
+    expect(findGit(repo, { PATH: ['.', planted].join(path.delimiter) })).toBeNull();
   });
 
   it('en Windows solo vale git.exe, nunca un .cmd, y nunca dentro del repo', () => {

@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads';
-import type { BuildOptions, HeftIndex, Progress } from '../core/index.js';
+import type { BuildOptions, HeftIndex, IndexFileChange, Progress } from '../core/index.js';
 
 /**
  * Quién ejecuta el análisis. La extensión no importa el núcleo directamente: lo lanza
@@ -15,6 +15,8 @@ export interface IndexEvents {
 export interface IndexJob {
   /** Se rechaza con `CancelledError` si se cancela antes de terminar. */
   result: Promise<HeftIndex>;
+  /** Aplica un lote sobre el estado vivo del worker; undefined para runners de una sola ejecución. */
+  apply?(changes: readonly IndexFileChange[]): Promise<HeftIndex>;
   cancel(): void;
 }
 
@@ -45,7 +47,10 @@ export type WorkerMessage =
   | { type: 'progress'; progress: Progress }
   | { type: 'partial'; index: HeftIndex }
   | { type: 'done'; index: HeftIndex }
-  | { type: 'error'; message: string; stack?: string };
+  | { type: 'applied'; id: number; index: HeftIndex }
+  | { type: 'error'; message: string; stack?: string; id?: number };
+
+export type WorkerCommand = { type: 'apply'; id: number; changes: readonly IndexFileChange[] } | { type: 'dispose' };
 
 /**
  * Un worker por análisis: cancelar es terminarlo, sin esperar a que el código síncrono
@@ -56,26 +61,73 @@ export function workerRunner(workerFile: string): IndexRunner {
     const input: WorkerInput = { root, opts };
     const worker = new Worker(workerFile, { workerData: input });
     let cancelled = false;
+    let nextId = 0;
+    let rejectBuild: (error: unknown) => void = () => undefined;
+    const pending = new Map<number, { resolve(index: HeftIndex): void; reject(error: unknown): void }>();
+    const rejectPending = (error: unknown): void => {
+      for (const waiter of pending.values()) waiter.reject(error);
+      pending.clear();
+    };
     const result = new Promise<HeftIndex>((resolve, reject) => {
+      rejectBuild = reject;
       worker.on('message', (m: WorkerMessage) => {
         if (cancelled) return;
         if (m.type === 'progress') events.onProgress(m.progress);
         else if (m.type === 'partial') events.onPartial(m.index);
-        else if (m.type === 'done') resolve(m.index);
-        else reject(Object.assign(new Error(m.message), m.stack ? { stack: m.stack } : {}));
+        else if (m.type === 'done') {
+          resolve(m.index);
+        } else if (m.type === 'applied') {
+          pending.get(m.id)?.resolve(m.index);
+          pending.delete(m.id);
+        } else {
+          const error = Object.assign(new Error(m.message), m.stack ? { stack: m.stack } : {});
+          if (m.id === undefined) reject(error);
+          else {
+            pending.get(m.id)?.reject(error);
+            pending.delete(m.id);
+          }
+        }
       });
       // Excepción sin capturar dentro del worker: llega con su traza.
-      worker.on('error', reject);
-      worker.on('messageerror', reject);
+      worker.on('error', (err) => {
+        reject(err);
+        rejectPending(err);
+      });
+      worker.on('messageerror', (err) => {
+        reject(err);
+        rejectPending(err);
+      });
       // Si ya se resolvió o rechazó, esto no tiene efecto.
       worker.on('exit', (code) => {
-        reject(cancelled ? new CancelledError() : new WorkerExitError(code));
+        if (cancelled) return;
+        const error = new WorkerExitError(code);
+        rejectBuild(error);
+        rejectPending(error);
       });
     });
     return {
       result,
+      apply: async (changes) => {
+        await result;
+        if (cancelled) throw new CancelledError();
+        const id = ++nextId;
+        const applied = new Promise<HeftIndex>((resolve, reject) => pending.set(id, { resolve, reject }));
+        const command: WorkerCommand = { type: 'apply', id, changes };
+        try {
+          worker.postMessage(command);
+        } catch (err) {
+          pending.delete(id);
+          throw err;
+        }
+        return applied;
+      },
       cancel: () => {
+        if (cancelled) return;
         cancelled = true;
+        const error = new CancelledError();
+        rejectBuild(error);
+        for (const waiter of pending.values()) waiter.reject(error);
+        pending.clear();
         void worker.terminate();
       },
     };
